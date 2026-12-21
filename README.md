@@ -106,34 +106,7 @@ Those containers use `network_mode: service:gluetun`, so their ports are publish
 
 How a download flows, using Eweka as the Usenet provider:
 
-```mermaid
-flowchart LR
-  subgraph host["Docker host"]
-    subgraph lan["media_net (LAN side)"]
-      jellyseerr[Jellyseerr]
-      jellyfin[Jellyfin]
-    end
-    subgraph vpn["Gluetun network namespace"]
-      arr["Sonarr / Radarr<br/>pick a release"]
-      prowlarr["Prowlarr<br/>searches indexers"]
-      nzbget["NZBGet<br/>downloads articles"]
-    end
-  end
-  proton["ProtonVPN server<br/>WireGuard tunnel exit"]
-  indexers["Usenet indexers<br/>provide NZB files"]
-  eweka["Eweka<br/>NNTP over TLS :563"]
-  nfs[("NFS server<br/>movies, series, configs")]
-
-  jellyseerr -->|"request via gluetun:8989 / :7878"| arr
-  arr --> prowlarr
-  arr -->|"send NZB"| nzbget
-  prowlarr --> proton
-  nzbget --> proton
-  proton --> indexers
-  proton --> eweka
-  nzbget -->|"write files"| nfs
-  nfs -->|"stream"| jellyfin
-```
+![Download flow through the VPN stack to Eweka](docs/vpn-flow.svg)
 
 Everything inside the Gluetun namespace leaves through the WireGuard tunnel, so Eweka and the indexers only see the ProtonVPN server's IP. Jellyfin and Jellyseerr stay on the LAN. In the main stack (no Gluetun), NZBGet connects to Eweka directly from your home IP. Port 563 TLS still hides the content from your ISP, but Eweka sees your real IP.
 
