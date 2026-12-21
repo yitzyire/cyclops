@@ -31,13 +31,19 @@ A privacy-conscious, containerized stack for managing media archives with enhanc
 
 ---
 
-## 📁 Directory Layout
+## 📁 Files
 ```
-archive-stack/
-├── docker-compose.yml
-├── .env (required)
-├── volumes (via NFS)
+vpn/
+├── main.yaml        # Gluetun (WireGuard) variant, use this one
+└── layer3tun.yaml   # WIP: macvlan + L3 VPN gateway instead of Gluetun
 ```
+
+Run from the repo root so it picks up the shared `.env`:
+```bash
+docker compose -f vpn/main.yaml --env-file .env up -d
+```
+
+Containers behind Gluetun are reached by the name `gluetun`, not their own names. In Jellyseerr, add Sonarr as `http://gluetun:8989` and Radarr as `http://gluetun:7878`.
 
 ---
 

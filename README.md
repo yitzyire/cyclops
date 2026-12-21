@@ -17,7 +17,7 @@ An optional VPN variant routes the download and indexer containers through Gluet
 | **Prowlarr**    | Indexer manager for Sonarr/Radarr               | `9696` |
 | **qBittorrent** | Download client                                 | `8080` |
 | **NZBGet**      | Usenet download client                          | `6789` |
-| **IP Checker**  | Flask dashboard: container stats, logs, geo-IP  | `5000` |
+| **IP Checker**  | Dashboard: container stats, logs, restart, exit-IP map | `5000` |
 
 All services share the `media_net` bridge, so they reach each other by container name (for example `http://jellyfin:8096`).
 
@@ -67,6 +67,8 @@ Copy `.env.example` to `.env` and fill it in. `.env` is git-ignored — never co
 | `NFS_SERVER_IP` | Docker NFS volumes | Address of the NFS server |
 | `CONFIG_DIR` | Prowlarr, Sonarr, Radarr | Host path where the NFS share is mounted |
 | `JELLYFIN_API_KEY` | Jellyseerr | Create in Jellyfin → Dashboard → API Keys |
+| `DASHBOARD_USER`, `DASHBOARD_PASSWORD` | IP Checker | Basic-auth login. The stack won't start without a password |
+| `DASHBOARD_CONTAINERS` | IP Checker | Optional comma-separated list; defaults to every container in the stack |
 | `WIREGUARD_PRIVATE_KEY` | VPN variant only | From your VPN provider |
 | `COUNTRY_LOCATION`, `COUNTRY_CITY`, `COUNTRY_NUMBER` | VPN variant only | Gluetun server selection |
 | `FIREWALL_OUTBOUND_SUBNETS` | VPN variant only | LAN subnets allowed to bypass the tunnel |
@@ -100,7 +102,7 @@ To route qBittorrent, NZBGet, Prowlarr, Sonarr and Radarr through Gluetun (WireG
 docker compose -f vpn/main.yaml --env-file .env up -d
 ```
 
-Those containers use `network_mode: service:gluetun`, so their ports are published on the `gluetun` container. Jellyfin and Jellyseerr stay on the local network. See [vpn/README.md](vpn/README.md).
+Those containers use `network_mode: service:gluetun`, so their ports are published on the `gluetun` container. Gluetun also joins `media_net`, so Jellyseerr and Jellyfin can still reach Sonarr and Radarr at `http://gluetun:8989` and `http://gluetun:7878` (not `sonarr`/`radarr`). The VPN variant doesn't include IP Checker. See [vpn/README.md](vpn/README.md).
 
 Check where each container's traffic exits:
 
@@ -112,7 +114,8 @@ Check where each container's traffic exits:
 
 ## ⚠️ Notes
 - No content is bundled or suggested. The stack manages media you already have.
-- IP Checker mounts `/var/run/docker.sock`, which gives it full control of Docker on the host. Don't expose port `5000` beyond your LAN.
+- IP Checker mounts `/var/run/docker.sock`, which gives it full control of Docker on the host. It's behind a login, but still don't expose port `5000` beyond your LAN.
+- `vpn/layer3tun.yaml` is a work in progress: its interface names and subnets are specific to one host.
 
 ---
 

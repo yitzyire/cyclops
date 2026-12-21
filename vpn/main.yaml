@@ -1,11 +1,10 @@
-version: "3"
 services:
   jellyfin:
     image: jellyfin/jellyfin:latest
     container_name: jellyfin
     environment:
       - PUID=${PUID}
-      - PGID=${PUID}
+      - PGID=${PGID}
       - TZ=${TZ}
     volumes:
       - jellyfin_config:/config
@@ -19,7 +18,7 @@ services:
       - 8096:8096
 
   gluetun:
-    image: qmcgaw/gluetun
+    image: qmcgaw/gluetun:v3
     container_name: gluetun
     cap_add:
       - NET_ADMIN
@@ -27,7 +26,7 @@ services:
       - /dev/net/tun:/dev/net/tun
     environment:
       - PUID=${PUID}
-      - PGID=${PUID}
+      - PGID=${PGID}
       - TZ=${TZ}
       - VPN_SERVICE_PROVIDER=protonvpn
       - VPN_TYPE=wireguard
@@ -48,6 +47,7 @@ services:
     restart: unless-stopped
     networks:
       - vpn_net
+      - media_net   # so Jellyseerr/Jellyfin can reach the apps behind the VPN
     healthcheck:
       test: ["CMD", "wget", "--spider", "-qO-", "https://1.1.1.1"]
       interval: 30s
@@ -59,7 +59,7 @@ services:
     container_name: qbittorrent
     environment:
       - PUID=${PUID}
-      - PGID=${PUID}
+      - PGID=${PGID}
       - UMASK=000
       - TZ=${TZ}
     volumes:
@@ -77,7 +77,7 @@ services:
     container_name: nzbget
     environment:
       - PUID=${PUID}
-      - PGID=${PUID}
+      - PGID=${PGID}
       - TZ=${TZ}
     volumes:
       - nzbget_config:/config
@@ -95,10 +95,10 @@ services:
     container_name: prowlarr
     environment:
       - PUID=${PUID}
-      - PGID=${PUID}
+      - PGID=${PGID}
       - TZ=${TZ}
     volumes:
-      - /home/aman/prowlarr/config:/config
+      - ${CONFIG_DIR}/prowlarr/config:/config
     depends_on:
       gluetun:
         condition: service_healthy
@@ -110,10 +110,10 @@ services:
     container_name: sonarr
     environment:
       - PUID=${PUID}
-      - PGID=${PUID}
+      - PGID=${PGID}
       - TZ=${TZ}
     volumes:
-      - /home/aman/sonarr/config:/config
+      - ${CONFIG_DIR}/sonarr/config:/config
       - movies:/movies
       - series:/series
     depends_on:
@@ -129,7 +129,7 @@ services:
       - JELLYFIN_API_URL=http://jellyfin:8096
       - JELLYFIN_API_KEY=${JELLYFIN_API_KEY}
       - PUID=${PUID}
-      - PGID=${PUID}
+      - PGID=${PGID}
       - TZ=${TZ}
     volumes:
       - jellyseerr_config:/app/config
@@ -149,8 +149,7 @@ services:
       - PGID=${PGID}
       - TZ=${TZ}
     volumes:
-      - /etc/localtime:/etc/localtime:ro
-      - /home/aman/radarr/config:/config
+      - ${CONFIG_DIR}/radarr/config:/config
       - movies:/movies
       - series:/series
     depends_on:
@@ -185,11 +184,6 @@ volumes:
       type: "nfs"
       o: "addr=${NFS_SERVER_IP},rw,nfsvers=4"
       device: ":/nzbget_queue"
-  prowlarr_blackhole:
-    driver_opts:
-      type: "nfs"
-      o: "addr=${NFS_SERVER_IP},rw,nfsvers=4"
-      device: ":/prowlarr_torrent-blackhole"
   jellyseerr_config:
     driver_opts:
       type: "nfs"
