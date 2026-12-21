@@ -1,5 +1,9 @@
 # Cyclops — Docker Media Stack 📦
 
+![Download flow through the VPN stack to Eweka](docs/vpn-flow.svg)
+
+*How a download flows through the VPN variant, using Eweka as the Usenet provider.*
+
 A self-hosted media stack run with Docker Compose. It wires up **Jellyfin**, **Sonarr**, **Radarr**, **Prowlarr**, **qBittorrent**, **NZBGet** and **Jellyseerr** on one private bridge network, with all config and media stored on NFS, plus a small Flask dashboard (**IP Checker**) to keep an eye on them.
 
 An optional VPN variant routes the download and indexer containers through Gluetun.
@@ -104,11 +108,7 @@ docker compose -f vpn/main.yaml --env-file .env up -d
 
 Those containers use `network_mode: service:gluetun`, so their ports are published on the `gluetun` container. Gluetun also joins `media_net`, so Jellyseerr and Jellyfin can still reach Sonarr and Radarr at `http://gluetun:8989` and `http://gluetun:7878` (not `sonarr`/`radarr`). The VPN variant doesn't include IP Checker. See [vpn/README.md](vpn/README.md).
 
-How a download flows, using Eweka as the Usenet provider:
-
-![Download flow through the VPN stack to Eweka](docs/vpn-flow.svg)
-
-Everything inside the Gluetun namespace leaves through the WireGuard tunnel, so Eweka and the indexers only see the ProtonVPN server's IP. Jellyfin and Jellyseerr stay on the LAN. In the main stack (no Gluetun), NZBGet connects to Eweka directly from your home IP. Port 563 TLS still hides the content from your ISP, but Eweka sees your real IP.
+In the diagram at the top, everything inside the Gluetun namespace leaves through the WireGuard tunnel, so Eweka and the indexers only see the ProtonVPN server's IP. Jellyfin and Jellyseerr stay on the LAN. In the main stack (no Gluetun), NZBGet connects to Eweka directly from your home IP. Port 563 TLS still hides the content from your ISP, but Eweka sees your real IP.
 
 Check where each container's traffic exits:
 
