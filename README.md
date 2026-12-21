@@ -1,92 +1,118 @@
-# Docker Media Stack 📦
+# Cyclops — Docker Media Stack 📦
 
-This Compose file defines a complete, self-hosted media stack using Docker. It brings together powerful tools like **Jellyfin**, **Sonarr**, **Radarr**, **qBittorrent**, and more — all networked together under a single private bridge, with persistent data managed over NFS.
+A self-hosted media stack run with Docker Compose. It wires up **Jellyfin**, **Sonarr**, **Radarr**, **Prowlarr**, **qBittorrent**, **NZBGet** and **Jellyseerr** on one private bridge network, with all config and media stored on NFS, plus a small Flask dashboard (**IP Checker**) to keep an eye on them.
 
-> Designed for privacy, automation, and observability.
-
----
-
-## 🔧 Services Overview
-
-| Service       | Description                                 | Port  |
-|---------------|---------------------------------------------|-------|
-| **Jellyfin**   | Media server for streaming movies/TV       | `8096` |
-| **qBittorrent**| Container with download capability         | `8080` |
-| **NZBGet**     | Usenet-based container with queue mgmt     | `6789` |
-| **Prowlarr**   | Indexer manager, supports both torrent/NZB | `9696` |
-| **Sonarr**     | Tracks and organizes TV series             | `8989` |
-| **Radarr**     | Tracks and organizes movies                | `7878` |
-| **Jellyseerr** | Media request UI tied to Jellyfin         | `5055` |
-| **IP Checker** | Flask-based dashboard to monitor all the above | `5000` |
+An optional VPN variant routes the download and indexer containers through Gluetun.
 
 ---
 
-## 📁 Folder Structure
+## 🔧 Services
+
+| Service         | Purpose                                         | Port   |
+|-----------------|-------------------------------------------------|--------|
+| **Jellyfin**    | Media server for streaming movies and TV        | `8096` |
+| **Jellyseerr**  | Request UI linked to Jellyfin                   | `5055` |
+| **Sonarr**      | Tracks and organises TV series                  | `8989` |
+| **Radarr**      | Tracks and organises movies                     | `7878` |
+| **Prowlarr**    | Indexer manager for Sonarr/Radarr               | `9696` |
+| **qBittorrent** | Download client                                 | `8080` |
+| **NZBGet**      | Usenet download client                          | `6789` |
+| **IP Checker**  | Flask dashboard: container stats, logs, geo-IP  | `5000` |
+
+All services share the `media_net` bridge, so they reach each other by container name (for example `http://jellyfin:8096`).
+
+---
+
+## 📁 Layout
 
 ```
 cyclops/
-├── docker-compose.yml       # Defines the entire stack
-├── .env                     # Environment variables (PUID, TZ, etc.)
-├── ip-checker/              # Custom Flask dashboard
+├── docker-compose.yml   # Main stack (no VPN)
+├── .env.example         # Copy to .env and fill in
+├── check_add.sh         # Prints each container's public IP
+├── ip-checker/          # Flask dashboard (built locally)
 │   ├── app.py
 │   ├── Dockerfile
 │   ├── requirements.txt
-│   └── templates/
-│       └── index.html
+│   └── templates/index.html
+└── vpn/
+    ├── main.yaml        # Same stack, downloads routed via Gluetun (WireGuard)
+    ├── layer3tun.yaml   # WIP: macvlan + L3 VPN gateway instead of Gluetun
+    └── README.md
 ```
 
 ---
 
-## 🗂️ Volumes & Persistence
-All services are backed by NFS volumes, defined with `driver_opts`, so config and media persist across restarts.
+## 🗂️ Storage (NFS)
 
-| Volume             | Purpose           |
-|--------------------|-------------------|
-| `movies`, `series` | Shared media dirs |
-| `*_config`         | Container configs |
-| `*_cache`, `*_queue` | Service cache/storage |
+Everything persists on NFS, attached in two ways:
 
-Ensure your `.env` has a valid `NFS_SERVER_IP` for this to function correctly.
+| Method | Used by | Requires |
+|--------|---------|----------|
+| Docker NFS volumes (`driver_opts`, NFSv4) | Jellyfin config/cache, qBittorrent, NZBGet config/queue, Jellyseerr, and the shared `movies` / `series` volumes | `NFS_SERVER_IP` in `.env`, and exports named `/movies`, `/series`, `/jellyfin_config`, etc. on the server |
+| Host bind mounts under `${CONFIG_DIR}` | Prowlarr, Sonarr, Radarr config | The NFS share already mounted on the host, and `CONFIG_DIR` pointing at it |
+
+> If `CONFIG_DIR` is unset, Compose substitutes an empty string and those configs land in `/prowlarr/config` etc. at the host's root, not on NFS.
 
 ---
 
-## 🧠 Internal Networking
-All services run on a shared `media_net` bridge so they can communicate with each other by container name — no exposed ports required for inter-service APIs.
+## ⚙️ Environment
 
-Example:
-```env
-JELLYFIN_API_URL=http://jellyfin:8096
-```
+Copy `.env.example` to `.env` and fill it in. `.env` is git-ignored — never commit it.
+
+| Variable | Used by | Notes |
+|----------|---------|-------|
+| `PUID`, `PGID` | all | User/group the containers run as |
+| `TZ` | all | e.g. `Europe/London` |
+| `NFS_SERVER_IP` | Docker NFS volumes | Address of the NFS server |
+| `CONFIG_DIR` | Prowlarr, Sonarr, Radarr | Host path where the NFS share is mounted |
+| `JELLYFIN_API_KEY` | Jellyseerr | Create in Jellyfin → Dashboard → API Keys |
+| `WIREGUARD_PRIVATE_KEY` | VPN variant only | From your VPN provider |
+| `COUNTRY_LOCATION`, `COUNTRY_CITY`, `COUNTRY_NUMBER` | VPN variant only | Gluetun server selection |
+| `FIREWALL_OUTBOUND_SUBNETS` | VPN variant only | LAN subnets allowed to bypass the tunnel |
 
 ---
 
 ## 🚀 Quickstart
 
-1. **Clone the repo**
+1. **Mount the NFS share on the host** at the path you'll use for `CONFIG_DIR`.
+
+2. **Clone and configure**
+   ```bash
+   git clone https://github.com/yitzyire/cyclops.git
+   cd cyclops
+   cp .env.example .env
+   nano .env
+   ```
+
+3. **Start the stack**
+   ```bash
+   docker compose up --build -d
+   ```
+
+4. **Open the dashboard** at [http://localhost:5000](http://localhost:5000), or Jellyfin at [http://localhost:8096](http://localhost:8096).
+
+### VPN variant
+
+To route qBittorrent, NZBGet, Prowlarr, Sonarr and Radarr through Gluetun (WireGuard) instead:
+
 ```bash
-git clone https://github.com/yitzyire/cyclops.git
-cd cyclops
+docker compose -f vpn/main.yaml --env-file .env up -d
 ```
 
-2. **Set your environment**
-```bash
-cp .env.example .env
-nano .env  # or edit with your preferred editor
-```
+Those containers use `network_mode: service:gluetun`, so their ports are published on the `gluetun` container. Jellyfin and Jellyseerr stay on the local network. See [vpn/README.md](vpn/README.md).
 
-3. **Bring up the stack**
-```bash
-docker compose up --build -d
-```
+Check where each container's traffic exits:
 
-4. **Access the dashboard**
-Open [http://localhost:5000](http://localhost:5000) for the live Flask dashboard.
+```bash
+./check_add.sh
+```
 
 ---
 
 ## ⚠️ Notes
-- This stack assumes you have a working NFS server accessible from the host.
-- No content is bundled or suggested by default. This stack simply wires up services that can index and manage your **existing media**.
+- No content is bundled or suggested. The stack manages media you already have.
+- IP Checker mounts `/var/run/docker.sock`, which gives it full control of Docker on the host. Don't expose port `5000` beyond your LAN.
 
 ---
 
