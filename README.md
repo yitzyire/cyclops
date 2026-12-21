@@ -70,11 +70,10 @@ Copy `.env.example` to `.env` and fill it in. `.env` is git-ignored — never co
 | `TZ` | all | e.g. `Europe/London` |
 | `NFS_SERVER_IP` | Docker NFS volumes | Address of the NFS server |
 | `CONFIG_DIR` | Prowlarr, Sonarr, Radarr | Host path where the NFS share is mounted |
-| `JELLYFIN_API_KEY` | Jellyseerr | Create in Jellyfin → Dashboard → API Keys |
 | `DASHBOARD_USER`, `DASHBOARD_PASSWORD` | IP Checker | Basic-auth login. The stack won't start without a password |
 | `DASHBOARD_CONTAINERS` | IP Checker | Optional comma-separated list; defaults to every container in the stack |
 | `WIREGUARD_PRIVATE_KEY` | VPN variant only | From your VPN provider |
-| `COUNTRY_LOCATION`, `COUNTRY_CITY`, `COUNTRY_NUMBER` | VPN variant only | Gluetun server selection |
+| `COUNTRY_LOCATION`, `COUNTRY_CITY` | VPN variant only | Gluetun server selection (`SERVER_COUNTRIES`, `SERVER_CITIES`) |
 | `FIREWALL_OUTBOUND_SUBNETS` | VPN variant only | LAN subnets allowed to bypass the tunnel |
 
 ---

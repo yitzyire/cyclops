@@ -90,8 +90,6 @@ services:
     container_name: jellyseerr
     restart: unless-stopped
     environment:
-      - JELLYFIN_API_URL=http://jellyfin:8096
-      - JELLYFIN_API_KEY=${JELLYFIN_API_KEY}
       - PUID=${PUID}
       - PGID=${PGID}
       - TZ=${TZ}
