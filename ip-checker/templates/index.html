@@ -2,9 +2,8 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <title></title>
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/leaflet.min.css" />
-  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css" />
+  <title>Cyclops</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
   <style>
     body {
       background-color: #f4f4f4;
@@ -78,63 +77,82 @@
       line-height: 1.5;
     }
   </style>
-  <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.7.1/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
   <script>
+    const esc = (v) => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+    const maps = {};
+
     async function fetchDetails(container) {
       const detailEl = document.getElementById(container);
-      const logPre = document.getElementById(container + '-logs');
+      if (detailEl.style.display === 'block') {
+        detailEl.style.display = 'none';
+        return;
+      }
+      detailEl.style.display = 'block';
+
       const geoDiv = document.getElementById(container + '-geo');
       const resDiv = document.getElementById(container + '-resources');
       const statsDiv = document.getElementById(container + '-stats');
       const mapId = container + '-map';
 
-      if (detailEl.style.display === 'none') {
-        detailEl.style.display = 'block';
+      fetch(`/api/logs/${container}`).then(r => r.text()).then(t => {
+        document.getElementById(container + '-logs').textContent = t;
+      });
 
-        const [logRes, geoRes, resRes, statsRes] = await Promise.all([
-          fetch(`/api/logs/${container}`),
-          fetch(`/api/geoip/${container}`),
-          fetch(`/api/resources/${container}`),
-          fetch(`/api/stats/${container}`)
-        ]);
+      fetch(`/api/resources/${container}`).then(r => r.json()).then(res => {
+        resDiv.innerHTML = `<div class='resources'>CPU: ${esc(res.cpu)}% | Mem: ${esc(res.memory)}% | PIDs: ${esc(res.pids)} | Uptime: ${esc(res.uptime)}</div>`;
+      });
 
-        const logs = await logRes.text();
-        const geo = await geoRes.json();
-        const res = await resRes.json();
-        const stats = await statsRes.json();
-
-        logPre.textContent = logs;
-        resDiv.innerHTML = `<div class='resources'>CPU: ${res.cpu}% | Mem: ${res.memory}% | PIDs: ${res.pids} | Uptime: ${res.uptime}</div>`;
-
-        geoDiv.innerHTML = `<div><strong>${geo.city}</strong>, ${geo.country}</div><div id="${mapId}" style="height: 300px; border-radius: 4px;"></div>`;
-        const loc = geo.loc ? geo.loc.split(',') : [0, 0];
-        const map = L.map(mapId).setView(loc, 6);
-        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-          maxZoom: 19,
-          attribution: '© OpenStreetMap'
-        }).addTo(map);
-        L.marker(loc).addTo(map).bindPopup(`${geo.city}, ${geo.country}`).openPopup();
-
+      fetch(`/api/stats/${container}`).then(r => r.json()).then(stats => {
         statsDiv.innerHTML = `
           <div class='resources'>
-            <strong>Status:</strong> ${stats.status}<br>
-            <strong>Uptime:</strong> ${stats.uptime}<br>
-            <strong>Ports:</strong> ${stats.ports}
+            <strong>Status:</strong> ${esc(stats.status)}<br>
+            <strong>Uptime:</strong> ${esc(stats.uptime)}<br>
+            <strong>Image:</strong> ${esc(stats.image)}<br>
+            <strong>Ports:</strong> ${esc(stats.ports)}
           </div>`;
-      } else {
-        detailEl.style.display = 'none';
+      });
+
+      const geo = await fetch(`/api/geoip/${container}`).then(r => r.json());
+      if (geo.error) {
+        geoDiv.textContent = geo.error;
+        return;
       }
+      geoDiv.innerHTML = `<div><strong>${esc(geo.city)}</strong>, ${esc(geo.country)} · ${esc(geo.ip)} · ${esc(geo.org)}</div><div id="${mapId}" style="height: 300px; border-radius: 4px;"></div>`;
+      const loc = (geo.loc || '0,0').split(',').map(Number);
+      if (maps[container]) maps[container].remove();
+      const map = L.map(mapId).setView(loc, 6);
+      maps[container] = map;
+      L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(map);
+      L.marker(loc).addTo(map).bindPopup(`${esc(geo.city)}, ${esc(geo.country)}`).openPopup();
     }
 
     function toggleTab(container, tab) {
-      document.querySelectorAll(`#${container} .tab-button`).forEach(btn => btn.classList.remove('active'));
-      document.querySelectorAll(`#${container} .tab-content`).forEach(c => c.classList.remove('active'));
+      document.querySelectorAll(`#${CSS.escape(container)} .tab-button`).forEach(btn => btn.classList.remove('active'));
+      document.querySelectorAll(`#${CSS.escape(container)} .tab-content`).forEach(c => c.classList.remove('active'));
       document.getElementById(`${container}-${tab}-btn`).classList.add('active');
       document.getElementById(`${container}-${tab}-content`).classList.add('active');
+      if (tab === 'geo' && maps[container]) maps[container].invalidateSize();
+    }
+
+    async function restartContainer(container, btn) {
+      if (!confirm(`Restart ${container}?`)) return;
+      btn.disabled = true;
+      btn.textContent = 'Restarting...';
+      const r = await fetch(`/api/restart/${container}`, {
+        method: 'POST',
+        headers: { 'X-Requested-With': 'cyclops' }
+      });
+      btn.textContent = r.ok ? 'Restarted' : 'Restart failed';
+      setTimeout(() => { btn.disabled = false; btn.textContent = 'Restart'; }, 3000);
     }
   </script>
 </head>
 <body>
+  <h1>Cyclops</h1>
 
   {% for name in containers %}
   <div class="container">
@@ -160,21 +178,19 @@
         <div id="{{name}}-stats">Loading stats...</div>
       </div>
 
-      <form method="POST" action="/api/restart/{{name}}">
-        <button type="submit" class="button">Restart</button>
-      </form>
+      <button type="button" class="button" onclick="restartContainer('{{name}}', this)">Restart</button>
     </div>
   </div>
   {% endfor %}
 
   <div class="container">
-    <h2>⚙️ Docker Host (localhost)</h2>
+    <h2>⚙️ Docker host: {{ host.name }}</h2>
     <div class="resources">
-      <strong>IP:</strong> {{ host_ip }}<br>
-      <strong>CPU:</strong> {{ host_stats.cpu }}% |
-      <strong>Mem:</strong> {{ host_stats.memory }}% |
-      <strong>Uptime:</strong> {{ host_stats.uptime }} |
-      <strong>PIDs:</strong> {{ host_stats.pids }}
+      <strong>CPUs:</strong> {{ host.cpus }} |
+      <strong>CPU:</strong> {{ host.cpu }}% |
+      <strong>Mem:</strong> {{ host.memory }}% |
+      <strong>Uptime:</strong> {{ host.uptime }} |
+      <strong>Running containers:</strong> {{ host.containers_running }}
     </div>
   </div>
 </body>

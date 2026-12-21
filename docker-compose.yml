@@ -24,7 +24,7 @@ services:
     environment:
       - PUID=${PUID}
       - PGID=${PGID}
-      - UMASK=000
+      - UMASK=002
       - TZ=${TZ}
     volumes:
       - qbittorrent_config:/config
@@ -113,7 +113,6 @@ services:
       - PGID=${PGID}
       - TZ=${TZ}
     volumes:
-      - /etc/localtime:/etc/localtime:ro
       - ${CONFIG_DIR}/radarr/config:/config
       - movies:/movies
       - series:/series
@@ -127,13 +126,16 @@ services:
       context: ./ip-checker
     container_name: ip-checker
     restart: unless-stopped
+    environment:
+      - DASHBOARD_USER=${DASHBOARD_USER:-admin}
+      - DASHBOARD_PASSWORD=${DASHBOARD_PASSWORD:?set DASHBOARD_PASSWORD in .env}
+      - CONTAINERS=${DASHBOARD_CONTAINERS:-}
     ports:
       - 5000:5000
     networks:
       - media_net
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ./ip-checker/templates:/app/templates
 
 volumes:
   qbittorrent_config:
