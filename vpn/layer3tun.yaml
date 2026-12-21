@@ -55,7 +55,7 @@ services:
     environment:
       - PUID=${PUID}
       - PGID=${PUID}
-      - UMASK=000
+      - UMASK=002
       - TZ=${TZ}
     volumes:
       - qbittorrent_config:/config
@@ -122,8 +122,6 @@ services:
     image: fallenbagel/jellyseerr:latest
     container_name: jellyseerr
     environment:
-      - JELLYFIN_API_URL=http://jellyfin:8096
-      - JELLYFIN_API_KEY=${JELLYFIN_API_KEY}
       - PUID=${PUID}
       - PGID=${PUID}
       - TZ=${TZ}
